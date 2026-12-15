@@ -4,6 +4,7 @@ import mongoose from 'mongoose'
 import { createApp } from './app.js'
 import { connectDatabase } from './config/db.js'
 import { readEnv } from './config/env.js'
+import { createR2Storage } from './config/r2.js'
 
 let config
 try {
@@ -16,8 +17,9 @@ try {
 if (config) {
   try {
     mongoose.connection.on('error', () => console.error('Database connection error.'))
-    await connectDatabase(config.mongoUri)
-    const app = createApp(config)
+    await connectDatabase(config.mongoUri, { requireTransactions: Boolean(config.r2) })
+    const storage = config.r2 ? createR2Storage(config.r2) : null
+    const app = createApp({ trustProxy: config.trustProxy, storage })
     const server = createServer({ headersTimeout: 10_000, requestTimeout: 20_000 }, app)
     server.listen(config.port, config.host)
     await once(server, 'listening')
@@ -32,6 +34,7 @@ if (config) {
       deadline.unref()
       server.close(async () => {
         clearTimeout(deadline)
+        storage?.client.destroy()
         try {
           await mongoose.disconnect()
         } catch {

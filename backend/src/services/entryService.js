@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import Entry from '../models/Entry.js'
+import { transaction } from '../config/db.js'
 import AppError from '../utils/AppError.js'
+import { queueEntryAttachments } from './mediaService.js'
 
 export async function createEntry(userId, { clientRequestId, title, body, mood, tags, entryDate }) {
   const content = { title, body, mood, tags, entryDate }
@@ -24,11 +26,18 @@ export async function createEntry(userId, { clientRequestId, title, body, mood, 
 }
 
 export async function getEntry(userId, id) {
-  const entry = await Entry.findOne({ _id: id, userId }).lean()
+  const entry = await Entry.findOne({ _id: id, userId }).read('primary').lean()
   if (!entry) throw new AppError('The entry was not found.', 404, { code: 'NOT_FOUND' })
   return entry
 }
 
 export async function deleteEntry(userId, id) {
-  await Entry.deleteOne({ _id: id, userId })
+  const scope = { _id: id, userId }
+  const textOnly = await Entry.deleteOne({ ...scope, mediaSlotsUsed: 0 })
+  if (textOnly.deletedCount || !await Entry.exists(scope).read('primary')) return
+
+  await transaction(async (session) => {
+    const result = await Entry.deleteOne(scope, { session })
+    if (result.deletedCount) await queueEntryAttachments(userId, id, session, new Date())
+  })
 }

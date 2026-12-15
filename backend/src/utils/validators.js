@@ -1,4 +1,5 @@
 import AppError from './AppError.js'
+import { MEDIA_TYPES } from '../config/media.js'
 
 export const ENTRY_FIELDS = Object.freeze(['title', 'body', 'mood', 'tags', 'entryDate'])
 
@@ -66,6 +67,13 @@ const parseEntryFields = {
   entryDate: (value) => parseEntryDate(value, 'entryDate'),
 }
 
+function parseUuid(value, field) {
+  if (typeof value !== 'string' || value.length !== 36 || !uuidPattern.test(value)) {
+    invalid(field, 'Provide a valid request UUID.')
+  }
+  return value.toLowerCase()
+}
+
 export function isObjectId(value) {
   return typeof value === 'string' && value.length === 24 && objectIdPattern.test(value)
 }
@@ -95,6 +103,37 @@ export function parseIdParams(params) {
   return { id: parseObjectId(params.id, 'id') }
 }
 
+export function parseAttachmentParams(params) {
+  only(params, ['id', 'attachmentId'])
+  return { id: parseObjectId(params.id, 'id'), attachmentId: parseObjectId(params.attachmentId, 'attachmentId') }
+}
+
+export function parseEmptyBody(input) {
+  only(input ?? {}, [])
+  return {}
+}
+
+export function parseUploadRequest(input) {
+  only(input, ['clientUploadId', 'type', 'mimeType', 'sizeBytes'])
+  const { type, mimeType, sizeBytes } = input
+  const media = typeof type === 'string' && Object.hasOwn(MEDIA_TYPES, type) ? MEDIA_TYPES[type] : null
+  if (!media) {
+    throw new AppError('Choose a photo or a voice note.', 415, { code: 'UNSUPPORTED_MEDIA_TYPE' })
+  }
+  if (mimeType !== media.mimeType) {
+    throw new AppError('Upload a JPEG photo or an AAC voice note in an MP4 container.', 415, {
+      code: 'UNSUPPORTED_MEDIA_TYPE',
+    })
+  }
+  if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1) {
+    invalid('sizeBytes', 'Provide the exact file size in bytes.')
+  }
+  if (sizeBytes > media.sizeLimit) {
+    throw new AppError('The attachment exceeds the allowed size.', 413, { code: 'MEDIA_TOO_LARGE' })
+  }
+  return { clientUploadId: parseUuid(input.clientUploadId, 'clientUploadId'), type, mimeType, sizeBytes }
+}
+
 export function parseEntryListQuery(input) {
   only(input, entryListFields)
   const { tag, mood, from, to, sort = 'newest', page = '1', limit = '20' } = input
@@ -118,14 +157,8 @@ export function parseEntryListQuery(input) {
 
 export function parseEntryCreate(input) {
   only(input, ['clientRequestId', ...ENTRY_FIELDS])
-  if (typeof input.clientRequestId !== 'string'
-    || input.clientRequestId.length !== 36
-    || !uuidPattern.test(input.clientRequestId)) {
-    invalid('clientRequestId', 'Provide a valid request UUID.')
-  }
-
   return {
-    clientRequestId: input.clientRequestId.toLowerCase(),
+    clientRequestId: parseUuid(input.clientRequestId, 'clientRequestId'),
     title: parseEntryFields.title(input.title),
     body: parseEntryFields.body(input.body === undefined ? '' : input.body),
     mood: parseEntryFields.mood(input.mood),

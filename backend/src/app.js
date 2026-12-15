@@ -4,10 +4,11 @@ import { errorHandler } from './middleware/errorHandler.js'
 import { createApiRouter } from './routes/index.js'
 import AppError from './utils/AppError.js'
 
-export function createApp({ trustProxy = false } = {}) {
+export function createApp({ trustProxy = false, storage = null } = {}) {
   const app = express()
 
   app.disable('x-powered-by')
+  app.locals.storage = storage
   app.set('trust proxy', trustProxy)
   app.set('query parser', 'simple')
   app.use((req, res, next) => {

@@ -1,5 +1,6 @@
 import Entry from '../models/Entry.js'
 import * as entryService from '../services/entryService.js'
+import { listEntryAttachments } from '../services/mediaService.js'
 import catchAsync from '../utils/catchAsync.js'
 import { getAll, updateOne } from '../utils/handlerFactory.js'
 import { sendSuccess } from '../utils/response.js'
@@ -57,8 +58,14 @@ export const create = catchAsync(async (req, res) => {
 })
 
 export const detail = catchAsync(async (req, res) => {
-  const entry = await entryService.getEntry(req.auth.userId, req.input.params.id)
-  sendSuccess(res, { message: 'Entry retrieved.', data: { ...entryRecord(entry), attachments: [] } })
+  const { id } = req.input.params
+  const { userId } = req.auth
+  const entry = await entryService.getEntry(userId, id)
+  const attachments = await listEntryAttachments(req.app.locals.storage, userId, id)
+  sendSuccess(res, {
+    message: 'Entry retrieved.',
+    data: { ...entryRecord(entry), attachmentCount: attachments.length, attachments },
+  })
 })
 
 export const update = updateOne(Entry, {

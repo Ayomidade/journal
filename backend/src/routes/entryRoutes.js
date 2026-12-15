@@ -2,6 +2,7 @@ import { Router } from 'express'
 import * as controller from '../controllers/entryController.js'
 import { requireAuth } from '../middleware/auth.js'
 import { validate } from '../middleware/validation.js'
+import { createMediaRouter } from './mediaRoutes.js'
 import {
   parseEntryCreate,
   parseEntryListQuery,
@@ -11,6 +12,7 @@ import {
 
 export function createEntryRouter() {
   const router = Router()
+  router.use('/:id/attachments', createMediaRouter())
 
   router.route('/')
     .get(requireAuth, validate({ query: parseEntryListQuery }), controller.list)
