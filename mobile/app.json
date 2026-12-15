@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "Journal",
+    "slug": "journal",
+    "scheme": "personaljournal",
+    "version": "0.1.0",
+    "userInterfaceStyle": "automatic",
+    "platforms": ["android"],
+    "android": {
+      "package": "com.ayomidade.journal",
+      "allowBackup": false
+    },
+    "plugins": [
+      "expo-router",
+      ["expo-secure-store", { "configureAndroidBackup": true }],
+      "expo-local-authentication"
+    ]
+  }
+}
