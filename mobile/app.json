@@ -2,6 +2,7 @@
   "expo": {
     "name": "Journal",
     "slug": "journal",
+    "extra": { "eas": { "projectId": "8a8c0a23-8f7c-4581-9d3d-6c127b0a3450" } },
     "icon": "./assets/images/icon.png",
     "scheme": "personaljournal",
     "version": "0.1.0",
