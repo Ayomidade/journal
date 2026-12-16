@@ -12,7 +12,7 @@
 ## Signed Android build
 
 1. Link `mobile/` to the owner's Expo project and set `EXPO_PUBLIC_API_URL` in its production build environment. Use the public HTTPS API URL ending in `/api/v1`. Keep server credentials out of the mobile environment and signing credentials out of Git. [Expo build environment variables](https://docs.expo.dev/eas/environment-variables/usage/)
-2. From `mobile/` on a machine with EAS CLI access, run `eas build --platform android --profile release`. Keep a secure copy of the Android signing key for future updates. In the Expo project settings, disable unauthenticated access to internal builds if the download should require sign-in. The profile builds a signed APK for direct installation on Android. [Expo internal distribution](https://docs.expo.dev/build/internal-distribution/)
+2. From `mobile/` on a machine with EAS CLI access, run `eas build --platform android --profile production`. Keep a secure copy of the Android signing key for future updates. In the Expo project settings, disable unauthenticated access to internal builds if the download should require sign-in. The profile builds a signed APK for direct installation on Android. [Expo internal distribution](https://docs.expo.dev/build/internal-distribution/)
 3. Install the APK on a test device and run the checks below before relying on it with personal journal data.
 
 ## Manual device checks

@@ -24,7 +24,7 @@ test('release configuration targets an internal Android APK and disables app bac
   assert.equal(audio.enableBackgroundRecording, false)
   assert.equal(audio.enableBackgroundPlayback, false)
   assert.equal(eas.cli.appVersionSource, 'remote')
-  assert.deepEqual(eas.build.release, {
+  assert.deepEqual(eas.build.production, {
     distribution: 'internal', environment: 'production', autoIncrement: true, android: { buildType: 'apk' },
   })
 })

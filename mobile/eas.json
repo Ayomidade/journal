@@ -3,7 +3,7 @@
     "appVersionSource": "remote"
   },
   "build": {
-    "release": {
+    "production": {
       "distribution": "internal",
       "environment": "production",
       "autoIncrement": true,
