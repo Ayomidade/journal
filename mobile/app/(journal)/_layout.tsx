@@ -11,6 +11,9 @@ export default function JournalLayout() {
       headerShadowVisible: false,
     }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="entries/new" options={{ headerShown: false, gestureEnabled: false }} />
+      <Stack.Screen name="entries/[id]/edit" options={{ headerShown: false, gestureEnabled: false }} />
+      <Stack.Screen name="entries/[id]/index" options={{ title: 'Entry' }} />
       <Stack.Screen name="change-pin" options={{ title: 'Change PIN' }} />
     </Stack>
   )

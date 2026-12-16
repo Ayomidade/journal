@@ -3,6 +3,7 @@ import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { StyleSheet, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { JournalMemoryProvider } from '@/features/entries/journalMemory'
 import { AuthProvider, useAuth } from '@/state/AuthProvider'
 import { LockProvider, useLock } from '@/state/LockProvider'
 import { QueryProvider } from '@/state/QueryProvider'
@@ -49,7 +50,9 @@ export default function Layout() {
         <AuthProvider>
           <LockProvider>
             <QueryProvider>
-              <Navigation />
+              <JournalMemoryProvider>
+                <Navigation />
+              </JournalMemoryProvider>
             </QueryProvider>
           </LockProvider>
         </AuthProvider>
