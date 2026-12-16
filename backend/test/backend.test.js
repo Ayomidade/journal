@@ -6,6 +6,7 @@ import jwt from 'jsonwebtoken'
 import mongoose from 'mongoose'
 import { createApp } from '../src/app.js'
 import { connectDatabase } from '../src/config/db.js'
+import { readEnv } from '../src/config/env.js'
 import Entry from '../src/models/Entry.js'
 import Session from '../src/models/Session.js'
 import { resetOwnerPassword } from '../src/services/authService.js'
@@ -94,6 +95,24 @@ test('production API accepts HTTPS only from the configured proxy', async (t) =>
   expectError(accepted, 400, 'INVALID_INPUT')
   assert.equal(accepted.response.headers.get('strict-transport-security'), 'max-age=15552000')
   expectError(await proxied('/entries', { headers: { 'X-Forwarded-Proto': 'http' } }), 403, 'HTTPS_REQUIRED')
+
+  const render = await startApi(t, { requireHttps: true, trustProxy: readEnv({
+    MONGODB_URI: 'mongodb://127.0.0.1/journal', JWT_SECRET: 'a'.repeat(64), TRUST_PROXY: '1',
+  }).trustProxy })
+  expectError(await render('/auth/login', { method: 'POST', data: {}, headers: {
+    'X-Forwarded-Proto': 'https', 'X-Forwarded-For': '203.0.113.10, 198.51.100.7',
+  } }), 400, 'INVALID_INPUT')
+  expectError(await render('/entries', { headers: { 'X-Forwarded-Proto': 'http' } }), 403, 'HTTPS_REQUIRED')
+})
+
+test('proxy configuration accepts one hop and rejects unsafe or ambiguous values', () => {
+  const base = { MONGODB_URI: 'mongodb://127.0.0.1/journal', JWT_SECRET: 'a'.repeat(64) }
+  assert.equal(readEnv(base).trustProxy, false)
+  assert.equal(readEnv({ ...base, TRUST_PROXY: '1' }).trustProxy, 1)
+  assert.deepEqual(readEnv({ ...base, TRUST_PROXY: '127.0.0.1,10.0.0.0/8' }).trustProxy, ['127.0.0.1', '10.0.0.0/8'])
+  for (const value of ['true', '2', '1,127.0.0.1']) {
+    assert.throws(() => readEnv({ ...base, TRUST_PROXY: value }), /TRUST_PROXY/)
+  }
 })
 
 test('login rate limit uses the shared error body and Retry-After header', async (t) => {

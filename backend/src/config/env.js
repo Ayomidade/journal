@@ -40,13 +40,14 @@ export function readEnv(env = process.env) {
     throw new Error('PORT must be a whole number between 1 and 65535.')
   }
 
-  const trustProxy = env.TRUST_PROXY?.trim().split(/\s*,\s*/u).filter(Boolean) ?? []
-  for (const address of trustProxy) {
+  const proxyValue = env.TRUST_PROXY?.trim() ?? ''
+  const proxyAddresses = proxyValue === '1' ? [] : proxyValue.split(/\s*,\s*/u).filter(Boolean)
+  for (const address of proxyAddresses) {
     const [ip, bits, ...extra] = address.split('/')
     const version = isIP(ip)
     if (!version || extra.length || (bits !== undefined && (!/^\d{1,3}$/u.test(bits)
       || Number(bits) < 1 || Number(bits) > (version === 4 ? 32 : 128)))) {
-      throw new Error('TRUST_PROXY must contain only trusted IP addresses or CIDR ranges.')
+      throw new Error('TRUST_PROXY must be 1 or contain trusted IP addresses or CIDR ranges.')
     }
   }
 
@@ -55,7 +56,7 @@ export function readEnv(env = process.env) {
     mongoUri: readMongoUri(env),
     host: env.HOST?.trim() || '127.0.0.1',
     port,
-    trustProxy: trustProxy.length ? trustProxy : false,
+    trustProxy: proxyValue === '1' ? 1 : (proxyAddresses.length ? proxyAddresses : false),
     requireHttps: env.NODE_ENV === 'production',
     r2: readR2Config(env),
   }
