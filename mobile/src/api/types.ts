@@ -62,3 +62,14 @@ export type UploadReservation = {
   confirmBy: string
   upload: PutLink | null
 }
+
+export type EntryFilters = {
+  q?: string
+  tag?: string
+  mood?: Mood
+  from?: string
+  to?: string
+  sort?: 'relevance' | 'newest' | 'oldest'
+}
+
+export type CalendarMonth = { month: string; days: { date: string; count: number }[] }

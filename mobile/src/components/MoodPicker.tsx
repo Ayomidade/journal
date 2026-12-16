@@ -4,7 +4,7 @@ import type { Mood } from '@/api/types'
 export const moodLabels: Record<Mood, string> = { 1: 'Very low', 2: 'Low', 3: 'Okay', 4: 'Good', 5: 'Very good' }
 const values: Mood[] = [1, 2, 3, 4, 5]
 
-export function MoodPicker({ value, onChange, disabled }: { value: Mood; onChange: (mood: Mood) => void; disabled?: boolean }) {
+export function MoodPicker({ value, onChange, disabled }: { value?: Mood; onChange: (mood: Mood) => void; disabled?: boolean }) {
   const { fontScale } = useWindowDimensions()
   return (
     <View className="gap-2">

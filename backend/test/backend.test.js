@@ -10,7 +10,7 @@ import Entry from '../src/models/Entry.js'
 import User from '../src/models/User.js'
 import { signAccessToken, verifyAccessToken } from '../src/utils/jwt.js'
 import { hashPassword, verifyPassword } from '../src/utils/password.js'
-import { parseEntryDate, parseEntryListQuery } from '../src/utils/validators.js'
+import { parseCalendarQuery, parseEntryDate, parseEntryListQuery } from '../src/utils/validators.js'
 
 process.env.JWT_SECRET = randomBytes(32).toString('hex')
 process.env.JWT_ISSUER = 'journal-test'
@@ -62,6 +62,7 @@ test('HTTP errors share the response contract and hide rejected bodies', async (
   expectError(await request('/auth/register', { method: 'POST', data: {} }), 404, 'ROUTE_NOT_FOUND')
   expectError(await request('/health'), 503, 'DATABASE_UNAVAILABLE')
   expectError(await request('/entries'), 401, 'AUTH_REQUIRED')
+  expectError(await request('/calendar?month=2024-02'), 401, 'AUTH_REQUIRED')
   expectError(await request('/auth/login', { method: 'POST', body: 'not JSON' }), 415, 'JSON_REQUIRED')
 
   const malformed = await request('/auth/login', {
@@ -133,6 +134,19 @@ test('fixed dates reject rollover and query inputs reject duplicate or injected 
   })
   await entry.validate()
   assert.equal(entry.body, '')
+})
+
+test('search and calendar validators reject ambiguous filters and invalid months', () => {
+  assert.equal(parseEntryListQuery({ q: '  "river walk"  ' }).sort, 'relevance')
+  assert.equal(parseEntryListQuery({ q: 'river', sort: 'oldest' }).sort, 'oldest')
+  for (const input of [{ sort: 'relevance' }, { q: ['a', 'b'] }, { q: '  ' }, { q: 'x'.repeat(121) },
+    { from: '2024-03-01', to: '2024-02-29' }]) {
+    assert.throws(() => parseEntryListQuery(input), { statusCode: 400 })
+  }
+  assert.deepEqual(parseCalendarQuery({ month: '2024-02' }), { month: '2024-02' })
+  for (const month of ['2024-13', '2024-2', '0000-01', ['2024-02', '2024-03']]) {
+    assert.throws(() => parseCalendarQuery({ month }), { statusCode: 400 })
+  }
 })
 
 test('password hashes round trip with a fresh salt and reject the wrong password', async () => {
@@ -225,6 +239,57 @@ test('MongoDB enforces single owner, session rotation, and entry concurrency', {
   assert.deepEqual(expectSuccess(await remove()), { id: entry.id, removed: true })
   assert.deepEqual(expectSuccess(await remove()), { id: entry.id, removed: true })
   expectError(await request(path, { token }), 404, 'NOT_FOUND')
+
+  await t.test('calendar and search reflect changes between device sessions', async () => {
+    const writer = { token }
+    const reader = { token: secondDevice.accessToken }
+    const seed = async (title, body, entryDate, tags = ['walk'], mood = 4) => expectSuccess(await create({
+      clientRequestId: randomUUID(), title, body, entryDate, tags, mood,
+    }), 201)
+    const featured = await seed('River walk', '', '2024-02-29')
+    const bodyMatch = await seed('A quiet outing', 'River walk', '2024-02-29')
+    const early = await seed('River bank', '', '2024-02-28', ['walk'], 3)
+    const next = await seed('River view', '', '2024-03-01')
+    await Entry.create({
+      userId: new mongoose.Types.ObjectId(), clientRequestId: randomUUID(), createFingerprint: 'internal',
+      title: 'River walk', entryDate: '2024-02-29', mood: 4, tags: ['walk'],
+    })
+
+    const february = '/calendar?month=2024-02'
+    const march = '/calendar?month=2024-03'
+    assert.deepEqual(expectSuccess(await request(february, reader)), {
+      month: '2024-02', days: [{ date: '2024-02-28', count: 1 }, { date: '2024-02-29', count: 2 }],
+    })
+    expectError(await request('/calendar?month=2024-13', reader), 400, 'INVALID_INPUT')
+    assert.deepEqual(expectSuccess(await request('/calendar?month=2024-01', reader)), { month: '2024-01', days: [] })
+
+    const text = '/entries?q=river'
+    const exact = text + '&tag=%20WALK%20&mood=4&from=2024-02-29&to=2024-02-29'
+    const firstPage = await request(exact + '&limit=1', reader)
+    assert.deepEqual(expectSuccess(firstPage).map((row) => row.id), [featured.id])
+    assert.deepEqual(firstPage.body.meta, { page: 1, limit: 1, total: 2, hasMore: true })
+    const secondPage = await request(exact + '&limit=1&page=2', reader)
+    assert.deepEqual(expectSuccess(secondPage).map((row) => row.id), [bodyMatch.id])
+    assert.deepEqual(secondPage.body.meta, { page: 2, limit: 1, total: 2, hasMore: false })
+
+    const ids = async (path) => expectSuccess(await request(path, reader)).map((row) => row.id)
+    assert.deepEqual(new Set(await ids(text)), new Set([featured.id, bodyMatch.id, early.id, next.id]))
+    assert.deepEqual((await ids(text + '&sort=oldest')).at(0), early.id)
+    assert.deepEqual((await ids(text + '&sort=newest')).at(0), next.id)
+    assert.deepEqual(await ids('/entries?mood=3'), [early.id])
+    assert.deepEqual(new Set(await ids('/entries?tag=walk')), new Set([featured.id, bodyMatch.id, early.id, next.id]))
+    const leapDay = '/entries?from=2024-02-29&to=2024-02-29'
+    assert.deepEqual(new Set(await ids(leapDay)), new Set([featured.id, bodyMatch.id]))
+
+    const path = '/entries/' + featured.id
+    expectSuccess(await request(path, { ...writer, method: 'PATCH', data: { revision: 1, entryDate: '2024-03-01' } }))
+    assert.deepEqual(await ids(leapDay), [bodyMatch.id])
+    assert.deepEqual(await ids(exact), [bodyMatch.id])
+    assert.deepEqual(expectSuccess(await request(march, reader)).days, [{ date: '2024-03-01', count: 2 }])
+    expectSuccess(await request(path, { ...writer, method: 'DELETE' }))
+    assert.equal((await ids(text)).includes(featured.id), false)
+    assert.deepEqual(expectSuccess(await request(march, reader)).days, [{ date: '2024-03-01', count: 1 }])
+  })
 
   expectSuccess(await request('/auth/logout', {
     method: 'POST',

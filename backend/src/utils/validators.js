@@ -6,7 +6,7 @@ export const ENTRY_FIELDS = Object.freeze(['title', 'body', 'mood', 'tags', 'ent
 const objectIdPattern = /^[a-f0-9]{24}$/i
 const uuidPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i
 const emailPattern = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/u
-const entryListFields = ['tag', 'mood', 'from', 'to', 'sort', 'page', 'limit']
+const entryListFields = ['q', 'tag', 'mood', 'from', 'to', 'sort', 'page', 'limit']
 
 function invalid(field, message, code = 'INVALID_INPUT') {
   throw new AppError('Check the request and try again.', 400, {
@@ -98,6 +98,18 @@ export function parseEntryDate(value, field) {
   return value
 }
 
+export function parseMonth(value, field) {
+  if (typeof value !== 'string' || value.length !== 7 || !isEntryDate(`${value}-01`)) {
+    invalid(field, 'Provide a valid calendar month in YYYY-MM format.')
+  }
+  return value
+}
+
+export function parseCalendarQuery(input) {
+  only(input, ['month'])
+  return { month: parseMonth(input.month, 'month') }
+}
+
 export function parseIdParams(params) {
   only(params, ['id'])
   return { id: parseObjectId(params.id, 'id') }
@@ -136,14 +148,21 @@ export function parseUploadRequest(input) {
 
 export function parseEntryListQuery(input) {
   only(input, entryListFields)
-  const { tag, mood, from, to, sort = 'newest', page = '1', limit = '20' } = input
-  if (!['newest', 'oldest'].includes(sort)) invalid('sort', 'Choose newest or oldest.')
+  const { q, tag, mood, from, to, page = '1', limit = '20' } = input
+  const phrase = q === undefined ? undefined : text(q, 'q', { max: 120 })
+  if (phrase?.includes('\0')) invalid('q', 'Search text cannot contain a null character.')
+  const sort = input.sort ?? (phrase ? 'relevance' : 'newest')
+  if (!['newest', 'oldest', 'relevance'].includes(sort)) {
+    invalid('sort', 'Choose newest, oldest, or relevance.')
+  }
+  if (sort === 'relevance' && !phrase) invalid('sort', 'Relevance requires search text.')
 
   const query = {
     sort,
     page: queryInteger(page, 'page', 1, 10_000),
     limit: queryInteger(limit, 'limit', 1, 50),
   }
+  if (phrase !== undefined) query.q = phrase
   if (tag !== undefined) query.tag = normalizeTag(tag, 'tag')
   if (mood !== undefined) query.mood = queryInteger(mood, 'mood', 1, 5)
   if (from !== undefined) query.from = parseEntryDate(from, 'from')

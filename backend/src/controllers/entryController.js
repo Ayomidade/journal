@@ -26,8 +26,9 @@ function entrySummary(entry) {
   return { ...summary, excerpt: Array.from(body).slice(0, 160).join('') }
 }
 
-function entryFilter({ tag, mood, from, to }) {
+function entryFilter({ q, tag, mood, from, to }) {
   const filter = {}
+  if (q !== undefined) filter.$text = { $search: q }
   if (tag !== undefined) filter.tags = tag
   if (mood !== undefined) filter.mood = mood
   if (from !== undefined || to !== undefined) {
@@ -43,9 +44,19 @@ export const list = getAll(Entry, {
   filter: entryFilter,
   sort: ({ sort }) => {
     const direction = sort === 'oldest' ? 1 : -1
-    return { entryDate: direction, createdAt: direction, _id: direction }
+    return {
+      ...(sort === 'relevance' ? { score: { $meta: 'textScore' } } : {}),
+      entryDate: direction,
+      createdAt: direction,
+      _id: direction,
+    }
   },
   serialize: entrySummary,
+})
+
+export const calendar = catchAsync(async (req, res) => {
+  const data = await entryService.getCalendarMonth(req.auth.userId, req.input.query.month)
+  sendSuccess(res, { message: 'Calendar retrieved.', data })
 })
 
 export const create = catchAsync(async (req, res) => {

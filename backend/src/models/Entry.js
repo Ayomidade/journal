@@ -30,5 +30,9 @@ entrySchema.index({ userId: 1, clientRequestId: 1 }, { unique: true })
 entrySchema.index({ userId: 1, entryDate: -1, createdAt: -1, _id: -1 })
 entrySchema.index({ userId: 1, tags: 1, entryDate: -1 })
 entrySchema.index({ userId: 1, mood: 1, entryDate: -1 })
+entrySchema.index({ userId: 1, title: 'text', body: 'text' }, {
+  name: 'entry_owner_text',
+  weights: { title: 3, body: 1 },
+})
 
 export default mongoose.model('Entry', entrySchema)

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import mongoose from 'mongoose'
 import Entry from '../models/Entry.js'
 import { transaction } from '../config/db.js'
 import AppError from '../utils/AppError.js'
@@ -29,6 +30,21 @@ export async function getEntry(userId, id) {
   const entry = await Entry.findOne({ _id: id, userId }).read('primary').lean()
   if (!entry) throw new AppError('The entry was not found.', 404, { code: 'NOT_FOUND' })
   return entry
+}
+
+export async function getCalendarMonth(userId, month) {
+  const days = await Entry.aggregate([
+    {
+      $match: {
+        userId: new mongoose.Types.ObjectId(userId),
+        entryDate: { $gte: `${month}-01`, $lte: `${month}-31` },
+      },
+    },
+    { $group: { _id: '$entryDate', count: { $sum: 1 } } },
+    { $sort: { _id: 1 } },
+    { $project: { _id: 0, date: '$_id', count: 1 } },
+  ]).read('primary')
+  return { month, days }
 }
 
 export async function deleteEntry(userId, id) {

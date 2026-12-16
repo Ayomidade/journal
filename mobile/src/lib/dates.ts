@@ -16,3 +16,34 @@ export function displayDate(value: string) {
     year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC',
   })
 }
+
+export function isCalendarMonth(value: string) {
+  return value.length === 7 && isEntryDate(`${value}-01`)
+}
+
+export function displayMonth(month: string) {
+  if (!isCalendarMonth(month)) return month
+  return new Date(`${month}-01T00:00:00.000Z`).toLocaleDateString(undefined, {
+    year: 'numeric', month: 'long', timeZone: 'UTC',
+  })
+}
+
+export function adjacentMonth(month: string, direction: -1 | 1) {
+  if (!isCalendarMonth(month)) return null
+  const [year, oneBasedMonth] = month.split('-').map(Number)
+  const index = year * 12 + oneBasedMonth - 1 + direction
+  const nextYear = Math.floor(index / 12)
+  if (nextYear < 1 || nextYear > 9999) return null
+  return `${String(nextYear).padStart(4, '0')}-${String(index % 12 + 1).padStart(2, '0')}`
+}
+
+export function calendarDays(month: string) {
+  if (!isCalendarMonth(month)) return { leadingDays: 0, dates: [] as string[] }
+  const first = new Date(`${month}-01T00:00:00.000Z`)
+  const leadingDays = (first.getUTCDay() + 6) % 7
+  const lastDay = new Date(first)
+  lastDay.setUTCMonth(first.getUTCMonth() + 1, 0)
+  const dates = Array.from({ length: lastDay.getUTCDate() }, (_, index) =>
+    `${month}-${String(index + 1).padStart(2, '0')}`)
+  return { leadingDays, dates }
+}

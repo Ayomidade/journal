@@ -1,21 +1,37 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getEntry, listEntries } from '@/api/entries'
-import type { EntryDetail, EntryDetailResponse } from '@/api/types'
+import type { EntryDetail, EntryDetailResponse, EntryFilters } from '@/api/types'
+import { isEntryDate } from '@/lib/dates'
 import { queryKeys } from '@/lib/queryKeys'
 import { useAuth } from '@/state/AuthProvider'
+import { normalizeEntryFilters } from './fields'
 import { useJournalMemory } from './journalMemory'
 
 export const validEntryId = (id: unknown): id is string => typeof id === 'string' && /^[a-f0-9]{24}$/u.test(id)
 
-export function useTimeline() {
+type EntryListRequest = { kind: 'timeline' } | { kind: 'search'; filters: EntryFilters; enabled?: boolean } | { kind: 'day'; date: string }
+
+export function useEntryPages(view: EntryListRequest) {
   const auth = useAuth()
+  const owner = auth.user?.id ?? ''
+  const filters = view.kind === 'search' ? normalizeEntryFilters(view.filters) : {}
+  const queryKey = view.kind === 'search' ? queryKeys.search(owner, filters)
+    : view.kind === 'day' ? queryKeys.day(owner, view.date) : queryKeys.timeline(owner)
+  const ready = view.kind === 'search' ? Boolean(filters.q || filters.tag || filters.mood || filters.from || filters.to)
+    : view.kind === 'day' ? isEntryDate(view.date) : true
+
   return useInfiniteQuery({
-    queryKey: queryKeys.timeline(auth.user?.id ?? ''),
+    queryKey,
     initialPageParam: 1,
-    queryFn: ({ pageParam, signal }) => listEntries(auth.request, pageParam, signal),
+    queryFn: ({ pageParam, signal }) => listEntries(auth.request, pageParam, signal,
+      view.kind === 'day' ? { from: view.date, to: view.date } : filters),
     getNextPageParam: ({ meta }) => meta.hasMore ? meta.page + 1 : undefined,
-    enabled: Boolean(auth.user),
+    enabled: Boolean(auth.user) && ready && (view.kind !== 'search' || view.enabled !== false),
   })
+}
+
+export function useTimeline() {
+  return useEntryPages({ kind: 'timeline' })
 }
 
 export function useEntryData() {
@@ -38,19 +54,29 @@ export function useEntryData() {
     return normalize(await getEntry(auth.request, id, signal), signal)
   }
 
+  function invalidateCollections() {
+    void client.invalidateQueries({
+      queryKey: queryKeys.journal(owner),
+      predicate: ({ queryKey }) => queryKey[2] !== 'entry',
+    })
+  }
+
   function invalidate(id: string) {
     void client.invalidateQueries({ queryKey: queryKeys.entry(owner, id) })
-    void client.invalidateQueries({ queryKey: queryKeys.timeline(owner) })
+    invalidateCollections()
   }
 
   function removeFromCache(id: string) {
     memory.forgetLinks(id)
     client.removeQueries({ queryKey: queryKeys.entry(owner, id) })
-    client.setQueryData<ReturnType<typeof useTimeline>['data']>(queryKeys.timeline(owner), (current) => {
+    client.setQueriesData<ReturnType<typeof useEntryPages>['data']>({
+      queryKey: queryKeys.journal(owner),
+      predicate: ({ queryKey }) => ['timeline', 'search', 'day'].some((kind) => queryKey[2] === kind),
+    }, (current) => {
       if (!current) return current
       return { ...current, pages: current.pages.map((page) => ({ ...page, data: page.data.filter((entry) => entry.id !== id) })) }
     })
-    void client.invalidateQueries({ queryKey: queryKeys.timeline(owner) })
+    invalidateCollections()
   }
 
   return { load, invalidate, removeFromCache }
