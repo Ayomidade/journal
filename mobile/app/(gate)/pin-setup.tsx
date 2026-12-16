@@ -42,6 +42,7 @@ export default function PinSetup() {
         {first ? 'Enter the same six digits again.' : 'Choose six digits to unlock the journal on this device.'}
       </Text>
       <PinPad length={PIN_LENGTH} onComplete={(pin) => void enter(pin)} resetKey={reset} busy={busy} error={error} />
+      {busy ? <Text className="text-body text-muted dark:text-muted-dark">Saving your PIN...</Text> : null}
       {first ? <Button label="Start over" variant="quiet" disabled={busy} onPress={() => { setFirst(''); setReset((key) => key + 1) }} /> : null}
     </Screen>
   )

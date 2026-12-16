@@ -13,7 +13,7 @@ const biometricOptions = {
 
 export type DeviceSession = { user: UserView; refreshToken: string; refreshExpiresAt: string }
 export type PinRecord = {
-  version: 1
+  version: 1 | 2
   salt: string
   verifier: string
   failures: number
@@ -31,7 +31,7 @@ export const saveSession = (value: DeviceSession) => SecureStore.setItemAsync(se
 export const clearSession = () => SecureStore.deleteItemAsync(sessionKey)
 export async function readPin() {
   const record = await read<PinRecord>(pinKey)
-  if (record && (record.version !== 1 || !/^[a-f0-9]{32}$/u.test(record.salt)
+  if (record && (![1, 2].includes(record.version) || !/^[a-f0-9]{32}$/u.test(record.salt)
     || !/^[a-f0-9]{64}$/u.test(record.verifier) || !Number.isSafeInteger(record.failures)
     || record.failures < 0 || !Number.isSafeInteger(record.blockedUntil)
     || typeof record.biometrics !== 'boolean')) {
