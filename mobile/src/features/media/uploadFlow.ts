@@ -13,6 +13,10 @@ function errorCode(error: unknown) {
   return error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : ''
 }
 
+export function isExpiredPutResponse(status: number, body: string) {
+  return status === 403 && /<Code>\s*ExpiredRequest\s*<\/Code>/u.test(body)
+}
+
 function ensureActive(signal: AbortSignal) {
   if (signal.aborted) throw new Error('Upload paused.')
 }
@@ -61,15 +65,18 @@ export async function runAttachmentUpload(
     let putStatus: number | undefined
     let lastError: unknown
     let unavailableFile: unknown
+    let expiredByStorage = false
     for (let attempt = 0; attempt < 3; attempt += 1) {
       ensureActive(signal)
-      if (reservation.upload && Date.parse(reservation.upload.expiresAt) > Date.now()
+      if (!expiredByStorage && reservation.upload && Date.parse(reservation.upload.expiresAt) > Date.now()
         && putStatus !== 412 && !(putStatus !== undefined && putStatus >= 200 && putStatus < 300)) {
         update({ status: 'uploading', progress: 0, error: undefined })
         try {
           putStatus = await actions.put(file, reservation.upload, signal, (progress) => update({ progress }))
         } catch (error) {
-          if (errorCode(error) === 'LOCAL_FILE_MISSING') unavailableFile = error
+          const code = errorCode(error)
+          if (code === 'LOCAL_FILE_MISSING') unavailableFile = error
+          if (code === 'PUT_LINK_EXPIRED') expiredByStorage = true
         }
       }
 
@@ -94,7 +101,7 @@ export async function runAttachmentUpload(
       }
     }
 
-    const expired = !reservation.upload || Date.parse(reservation.upload.expiresAt) <= Date.now()
+    const expired = expiredByStorage || !reservation.upload || Date.parse(reservation.upload.expiresAt) <= Date.now()
     const code = errorCode(lastError)
     const needsReplacement = code === 'UPLOAD_EXPIRED' || (code === 'UPLOAD_NOT_READY' && expired)
     if (!needsReplacement || replacementUsed) throw lastError

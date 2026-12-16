@@ -5,7 +5,7 @@ import type { ProtectedRequest } from '@/api/client'
 import { confirmAttachment, deleteAttachment, reserveAttachment } from '@/api/media'
 import type { PutLink } from '@/api/types'
 import type { PendingFile, UploadState } from '@/features/entries/journalMemory'
-import { runAttachmentUpload } from './uploadFlow'
+import { isExpiredPutResponse, runAttachmentUpload } from './uploadFlow'
 
 async function putFile(file: PendingFile, link: PutLink, signal: AbortSignal, onProgress: (progress: number) => void) {
   const source = new File(file.uri)
@@ -25,7 +25,11 @@ async function putFile(file: PendingFile, link: PutLink, signal: AbortSignal, on
       signal: transfer.controller.signal,
       onProgress: ({ bytesSent }) => onProgress(Math.min(1, bytesSent / file.sizeBytes)),
     })
-    return (await task.uploadAsync()).status
+    const response = await task.uploadAsync()
+    if (isExpiredPutResponse(response.status, response.body)) {
+      throw Object.assign(new Error('The upload link expired.'), { code: 'PUT_LINK_EXPIRED' })
+    }
+    return response.status
   } finally {
     clearTimeout(timeout)
     transfer.dispose()

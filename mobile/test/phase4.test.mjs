@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { changedFields, normalizeTag } from '../src/features/entries/fields.ts'
 import { displayDate, isEntryDate } from '../src/lib/dates.ts'
-import { runAttachmentUpload } from '../src/features/media/uploadFlow.ts'
+import { isExpiredPutResponse, runAttachmentUpload } from '../src/features/media/uploadFlow.ts'
 
 const photo = {
   type: 'photo', mimeType: 'image/jpeg', localId: 'local', uploadId: 'original',
@@ -125,4 +125,55 @@ test('temporary verification errors preserve the upload for a later retry', asyn
     nextId: unexpected,
   }, photo, new AbortController().signal, () => {})
   await assert.rejects(result, { code: 'MEDIA_STORAGE_UNAVAILABLE' })
+})
+
+test('only an R2 ExpiredRequest response triggers signed PUT renewal', () => {
+  assert.equal(isExpiredPutResponse(403, '<Error><Code>ExpiredRequest</Code></Error>'), true)
+  assert.equal(isExpiredPutResponse(403, '<Error><Code>SignatureDoesNotMatch</Code></Error>'), false)
+  assert.equal(isExpiredPutResponse(400, '<Error><Code>ExpiredRequest</Code></Error>'), false)
+})
+
+for (const existingObject of [true, false]) {
+  test(`storage expiry ${existingObject ? 'recovers a prior PUT' : 'renews the missing object'} despite phone clock skew`, async () => {
+    const calls = []
+    let confirms = 0
+    const result = await runAttachmentUpload({
+      async reserve({ clientUploadId }) {
+        calls.push(`reserve:${clientUploadId}`)
+        return clientUploadId === 'original' ? { ...reservation, attachmentId: 'expired' } : reservation
+      },
+      async put() {
+        calls.push('put')
+        if (!calls.includes('reserve:replacement')) throw coded('PUT_LINK_EXPIRED')
+        return 200
+      },
+      async confirm(id) {
+        calls.push(`confirm:${id}`)
+        if (id === 'attached') return confirmed
+        confirms += 1
+        if (existingObject && confirms === 2) return { ...confirmed, id }
+        throw coded('UPLOAD_NOT_READY')
+      },
+      async remove(id) { calls.push(`remove:${id}`) },
+      nextId: () => 'replacement',
+    }, photo, new AbortController().signal, () => {})
+
+    const initial = ['reserve:original', 'put', 'confirm:expired', 'confirm:expired']
+    assert.deepEqual(calls, existingObject
+      ? initial
+      : [...initial, 'confirm:expired', 'remove:expired', 'reserve:replacement', 'put', 'confirm:attached'])
+    assert.equal(result.id, existingObject ? 'expired' : 'attached')
+  })
+}
+
+test('locking while waiting for confirmation prevents publishing the result', async () => {
+  const controller = new AbortController()
+  const result = runAttachmentUpload({
+    async reserve() { return reservation },
+    async put() { return 200 },
+    async confirm() { controller.abort(); return confirmed },
+    remove: unexpected,
+    nextId: unexpected,
+  }, photo, controller.signal, () => {})
+  await assert.rejects(result, /Upload paused/)
 })

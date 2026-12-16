@@ -15,7 +15,9 @@ export async function preparePhoto(): Promise<StagedFile | null> {
   const selection = await launchImageLibraryAsync({ mediaTypes: ['images'], exif: false })
   if (selection.canceled) return null
 
-  const { uri, width, height } = selection.assets[0]
+  const asset = selection.assets[0]
+  if (!asset) throw new Error('The selected photo could not be opened.')
+  const { uri, width, height } = asset
   try {
     for (const { edge, quality } of compression) {
       const context = ImageManipulator.manipulate(uri)

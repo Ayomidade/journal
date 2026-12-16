@@ -56,6 +56,7 @@ export function readEnv(env = process.env) {
     host: env.HOST?.trim() || '127.0.0.1',
     port,
     trustProxy: trustProxy.length ? trustProxy : false,
+    requireHttps: env.NODE_ENV === 'production',
     r2: readR2Config(env),
   }
 }

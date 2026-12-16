@@ -20,6 +20,7 @@ export function useRecorder(onFile: (file: StagedFile) => void) {
   const { onLock } = useLock()
   const [state, setState] = useState<'idle' | 'starting' | 'recording' | 'finishing'>('idle')
   const [error, setError] = useState('')
+  const [needsSettings, setNeedsSettings] = useState(false)
   const current = useRef<typeof state>('idle')
   const generation = useRef(0)
   const clock = useRef(0)
@@ -35,6 +36,10 @@ export function useRecorder(onFile: (file: StagedFile) => void) {
   callback.current = onFile
   function finished(event: RecordingStatus) {
     if (!event.isFinished) return
+    if (event.url && output.current && event.url !== output.current) {
+      removeTemporaryFile(event.url)
+      return
+    }
     const uri = event.url ?? output.current
     const keep = allowed.current
     allowed.current = false
@@ -68,6 +73,7 @@ export function useRecorder(onFile: (file: StagedFile) => void) {
     const uri = output.current
     allowed.current = false
     if (previous === 'recording') {
+      setRecordingState('finishing')
       try { await recorder.stop() } catch { /* The native timer may already have stopped it. */ }
     }
     if (uri) removeTemporaryFile(uri)
@@ -87,11 +93,13 @@ export function useRecorder(onFile: (file: StagedFile) => void) {
     if (current.current !== 'idle') return
     const next = ++generation.current
     setError('')
+    setNeedsSettings(false)
     setRecordingState('starting')
     try {
       const permission = await requestRecordingPermissionsAsync()
       if (generation.current !== next) return
       if (!permission.granted) {
+        setNeedsSettings(!permission.canAskAgain)
         throw new Error(permission.canAskAgain
           ? 'Allow microphone access to record a voice note.'
           : 'Enable microphone access in Android settings to record a voice note.')
@@ -131,5 +139,5 @@ export function useRecorder(onFile: (file: StagedFile) => void) {
     }
   }
 
-  return { state, durationMs: status.durationMillis, error, start, stop, cancel }
+  return { state, durationMs: status.durationMillis, error, needsSettings, start, stop, cancel }
 }

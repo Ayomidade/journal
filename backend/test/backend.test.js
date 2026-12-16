@@ -7,6 +7,8 @@ import mongoose from 'mongoose'
 import { createApp } from '../src/app.js'
 import { connectDatabase } from '../src/config/db.js'
 import Entry from '../src/models/Entry.js'
+import Session from '../src/models/Session.js'
+import { resetOwnerPassword } from '../src/services/authService.js'
 import User from '../src/models/User.js'
 import { signAccessToken, verifyAccessToken } from '../src/utils/jwt.js'
 import { hashPassword, verifyPassword } from '../src/utils/password.js'
@@ -16,8 +18,8 @@ process.env.JWT_SECRET = randomBytes(32).toString('hex')
 process.env.JWT_ISSUER = 'journal-test'
 process.env.JWT_AUDIENCE = 'journal-test-client'
 
-async function startApi(t) {
-  const server = createApp().listen(0, '127.0.0.1')
+async function startApi(t, options) {
+  const server = createApp(options).listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => new Promise((resolve, reject) => {
     server.close((error) => error ? reject(error) : resolve())
@@ -78,6 +80,20 @@ test('HTTP errors share the response contract and hide rejected bodies', async (
     data: { field: 'x'.repeat(256 * 1024) },
   }), 413, 'BODY_TOO_LARGE')
   expectError(await request('/auth/me', { token: 'abc.def.ghi' }), 401, 'INVALID_TOKEN')
+})
+
+test('production API accepts HTTPS only from the configured proxy', async (t) => {
+  const direct = await startApi(t, { requireHttps: true })
+  const secureHeaders = { 'X-Forwarded-Proto': 'https' }
+  expectError(await direct('/auth/login', { method: 'POST', data: {}, headers: secureHeaders }), 403, 'HTTPS_REQUIRED')
+  expectError(await direct('/entries'), 403, 'HTTPS_REQUIRED')
+  expectError(await direct('/health'), 503, 'DATABASE_UNAVAILABLE')
+
+  const proxied = await startApi(t, { requireHttps: true, trustProxy: ['127.0.0.1'] })
+  const accepted = await proxied('/auth/login', { method: 'POST', data: {}, headers: secureHeaders })
+  expectError(accepted, 400, 'INVALID_INPUT')
+  assert.equal(accepted.response.headers.get('strict-transport-security'), 'max-age=15552000')
+  expectError(await proxied('/entries', { headers: { 'X-Forwarded-Proto': 'http' } }), 403, 'HTTPS_REQUIRED')
 })
 
 test('login rate limit uses the shared error body and Retry-After header', async (t) => {
@@ -297,4 +313,27 @@ test('MongoDB enforces single owner, session rotation, and entry concurrency', {
   }))
   expectError(await request('/auth/me', { token }), 401, 'INVALID_SESSION')
   expectSuccess(await request('/auth/me', { token: secondDevice.accessToken }))
+
+  await t.test('password recovery invalidates old access and refresh sessions while preserving entries', async () => {
+    const ownerScope = { _id: owner._id }
+    await User.collection.updateOne(ownerScope, { $unset: { credentialVersion: '' } })
+    await Session.collection.updateMany({ userId: owner._id }, { $unset: { credentialVersion: '' } })
+    expectSuccess(await request('/auth/me', { token: secondDevice.accessToken }))
+    const before = expectSuccess(await request('/entries', { token: secondDevice.accessToken }))
+
+    const replacement = 'a new valid test passphrase'
+    assert.equal(await resetOwnerPassword({ email: owner.email, password: replacement }), true)
+    assert.equal(await User.countDocuments(), 1)
+    expectError(await request('/auth/me', { token: secondDevice.accessToken }), 401, 'INVALID_SESSION')
+    expectError(await request('/auth/refresh', {
+      method: 'POST', data: { refreshToken: secondDevice.refreshToken },
+    }), 401, 'INVALID_SESSION')
+    expectError(await signIn(), 401, 'INVALID_CREDENTIALS')
+
+    const recovered = expectSuccess(await request('/auth/login', {
+      method: 'POST', data: { email: owner.email, password: replacement },
+    }))
+    assert.equal(recovered.user.id, secondDevice.user.id)
+    assert.deepEqual(expectSuccess(await request('/entries', { token: recovered.accessToken })), before)
+  })
 })

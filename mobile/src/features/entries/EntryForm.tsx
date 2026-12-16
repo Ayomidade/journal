@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useIsFocused, useRouter } from 'expo-router'
 import { randomUUID } from 'expo-crypto'
-import { BackHandler, Text, View } from 'react-native'
+import { BackHandler, Linking, Text, View } from 'react-native'
 import { ApiError, fieldMessages, messageFor } from '@/api/client'
 import { createEntry, updateEntry } from '@/api/entries'
 import { deleteAttachment } from '@/api/media'
@@ -72,9 +72,7 @@ export function EntryForm({ draftKey, entry }: { draftKey: string; entry?: Entry
     memory.clearResume(draftKey)
     return onLock(() => {
       operation.current?.abort()
-      const current = memory.get(draftKey)
-      if (current && hasWork(current)) memory.resume(draftKey)
-      else memory.drop(draftKey)
+      if (memory.get(draftKey)) memory.resume(draftKey)
     })
   }, [draftKey, focused, memory, onLock])
 
@@ -365,6 +363,13 @@ export function EntryForm({ draftKey, entry }: { draftKey: string; entry?: Entry
           <Text className="text-section font-semibold text-ink dark:text-ink-dark">Attachments</Text>
           <Text className="text-caption text-muted dark:text-muted-dark">Up to six files. Photos up to 2 MB. Voice notes up to two minutes and 5 MB.</Text>
           {recorder.error ? <ErrorState message={recorder.error} compact /> : null}
+          {recorder.needsSettings ? (
+            <View className="self-start">
+              <Button label="Open microphone settings" variant="secondary" onPress={() => {
+                void Linking.openSettings().catch(() => patch({ error: 'Open Android Settings and allow Journal to use the microphone.' }))
+              }} />
+            </View>
+          ) : null}
           <View className="flex-row flex-wrap gap-2">
             <Button label={draft.picking ? 'Preparing photo' : 'Add photo'} variant="secondary" busy={draft.picking}
               onPress={() => void choosePhoto()} disabled={!room || disabled || recording} />

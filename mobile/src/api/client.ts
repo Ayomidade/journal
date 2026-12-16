@@ -1,3 +1,4 @@
+import { resolveApiBase } from './baseUrl'
 import type { ErrorResponse, FieldError, SuccessResponse } from './types'
 
 export type RequestOptions = {
@@ -50,9 +51,11 @@ export function linkedSignal(...signals: (AbortSignal | undefined)[]) {
 }
 
 export async function request<Data, Meta = null>(path: string, options: RequestOptions = {}) {
-  const base = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/u, '')
-  if (!base || !/^https?:\/\//u.test(base)) {
-    throw new ApiError('Set the journal API address in the mobile environment.', 0)
+  const base = resolveApiBase(process.env.EXPO_PUBLIC_API_URL, __DEV__)
+  if (!base) {
+    throw new ApiError(__DEV__
+      ? 'Set a valid journal API address in the mobile environment.'
+      : 'This build needs a valid HTTPS address for the journal server.', 0)
   }
 
   const headers: Record<string, string> = { Accept: 'application/json' }

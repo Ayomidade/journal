@@ -7,3 +7,6 @@ dist/
 android/
 ios/
 *.log
+credentials.json
+*.jks
+*.keystore

@@ -1,0 +1,22 @@
+# Journal release checklist
+
+## API and storage
+
+1. Deploy the API from `backend/` with `NODE_ENV=production`. Keep the Node listener on a private interface. Put HTTPS in front of it, set `TRUST_PROXY` to the actual proxy addresses, and configure those proxies to overwrite forwarded protocol and address headers. Verify that the public HTTPS health endpoint responds and plaintext requests cannot access journal data. Private health probes can use HTTP. [Express proxy configuration](https://expressjs.com/en/guide/behind-proxies/)
+2. Set the MongoDB URI, JWT secret, and bucket-scoped R2 API keys in the host's secret store. Keep the R2 development URL and public custom domains disabled. Confirm an unsigned object request is denied and an authenticated app can read the same object through a short-lived signed URL. Check API and proxy logs for journal text, credentials, signed URLs, and authorization headers. [R2 presigned URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
+3. Run `npm run cleanup-media` hourly and `npm run cleanup-media -- --reconcile` weekly from `backend/` with the production service settings. Use one scheduler with overlap prevention. Verify a run appears in the scheduler history, monitor failed runs and overdue deletes, and review R2 account usage at the 70% and 90% thresholds. [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
+4. Enable encrypted database backups and keep an encrypted backup of R2 objects outside the serving bucket. Record a consistent database and object backup pair during a quiet window with writes and cleanup paused. Restore into an isolated database and private bucket to check that entries and attachments match their saved metadata. Keep cleanup disabled in the restore environment until the pairing has been verified.
+5. For production owner recovery, run `npm run reset-password -- --email <email>` from `backend/` and enter the new password at the hidden prompt. The existing account and entries are preserved, and previously issued session credentials cannot authorize new requests. After restoring a database backup into production, rotate the JWT secret and reset the owner password before reopening the API so restored credentials cannot be reused.
+
+## Signed Android build
+
+1. Link `mobile/` to the owner's Expo project and set `EXPO_PUBLIC_API_URL` in its production build environment. Use the public HTTPS API URL ending in `/api/v1`. Keep server credentials out of the mobile environment and signing credentials out of Git. [Expo build environment variables](https://docs.expo.dev/eas/environment-variables/usage/)
+2. From `mobile/` on a machine with EAS CLI access, run `eas build --platform android --profile release`. Keep a secure copy of the Android signing key for future updates. In the Expo project settings, disable unauthenticated access to internal builds if the download should require sign-in. The profile builds a signed APK for direct installation on Android. [Expo internal distribution](https://docs.expo.dev/build/internal-distribution/)
+3. Install the APK on a test device and run the checks below before relying on it with personal journal data.
+
+## Manual device checks
+
+- Run an owner setup, sign in, set a PIN, and verify biometric enrollment and PIN fallback. Move the app into the background during reading, recording, and upload. Verify the lock screen appears, playback stops, and pending work can be resumed after unlock. Kill the process during a pending upload and confirm stale temporary files and expired server reservations are cleaned up.
+- Check a compact Android phone and a tablet-sized window in portrait and landscape with the keyboard open, large text, TalkBack, and light and dark themes. Verify the journal actions remain reachable, the calendar falls back to an accessible day list, and delete confirmations announce their heading.
+- Add, move, and delete an entry from one device, then refresh another device. Verify the fixed entry date, calendar counts, search results, and offline access to previously loaded entries during the unlocked session.
+- Deny the microphone permission, recover through Android settings, and record near the two-minute limit. Select a rotated photo and verify compression and removal of location metadata. Test photo and voice playback, expired PUT and read links, a lost response after PUT, cancelling a transfer, and removing an attachment. Verify that successful text saves survive media failures and that the cleanup job eventually removes deleted objects.

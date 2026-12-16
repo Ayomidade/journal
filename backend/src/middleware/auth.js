@@ -1,4 +1,5 @@
 import Session from '../models/Session.js'
+import User from '../models/User.js'
 import AppError from '../utils/AppError.js'
 import catchAsync from '../utils/catchAsync.js'
 import { verifyAccessToken } from '../utils/jwt.js'
@@ -12,7 +13,10 @@ export const requireAuth = catchAsync(async (req, res, next) => {
   }
 
   const { userId, sessionId } = verifyAccessToken(token)
-  const active = await Session.exists({ _id: sessionId, userId, expiresAt: { $gt: new Date() } })
+  const session = await Session.findOne({ _id: sessionId, userId, expiresAt: { $gt: new Date() } })
+    .select('credentialVersion').read('primary').lean()
+  const active = session && await User.exists({ _id: userId, credentialVersion: session.credentialVersion ?? null })
+    .read('primary')
   if (!active) {
     throw new AppError('Sign in to continue.', 401, { code: 'INVALID_SESSION' })
   }

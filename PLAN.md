@@ -456,7 +456,7 @@ Files touched include `backend/src/models/Entry.js`, `controllers/entryControlle
 
 Scope includes accessibility, permission recovery, production secrets, Android packaging, backup and recovery checks, media cleanup scheduling, and resource use on the phone.
 
-Files touched include `mobile/app.json`, theme settings and shared components where verification finds issues, and backend env, middleware, and cleanup scripts if deployment requires adjustments.
+Files touched include `mobile/app.json`, `mobile/eas.json`, shared form and dialog components, media handling, backend HTTPS configuration, and `backend/src/scripts/reset-password.js`. The [release checklist](RELEASE.md) records the Android build, production setup, and recovery procedures.
 
 - [ ] Verify on a compact Android phone and tablet-sized window in portrait and landscape, with large type, light and dark mode, keyboard open, and safe areas.
 - [ ] Verify upload expiry while using the app, background lock during recording or transfer, process termination cleanup, corrupt inputs, and ambiguous network outcomes.

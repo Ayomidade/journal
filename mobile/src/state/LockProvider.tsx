@@ -58,7 +58,9 @@ export function LockProvider({ children }: PropsWithChildren) {
     attempt.current += 1
     closeRequests()
     setUnlocked(false)
-    for (const callback of callbacks.current) callback()
+    for (const callback of callbacks.current) {
+      try { callback() } catch { /* Continue clearing other parts of the unlocked session. */ }
+    }
   }, [closeRequests])
 
   const onLock = useCallback((callback: () => void) => {

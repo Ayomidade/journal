@@ -8,7 +8,9 @@
     "platforms": ["android"],
     "android": {
       "package": "com.ayomidade.journal",
-      "allowBackup": false
+      "allowBackup": false,
+      "versionCode": 1,
+      "softwareKeyboardLayoutMode": "resize"
     },
     "plugins": [
       "expo-router",

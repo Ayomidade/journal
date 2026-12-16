@@ -24,7 +24,7 @@ export function Screen({ title, children, width = 'reading', scroll = true, keyb
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }} edges={['top', 'left', 'right', 'bottom']}>
-      <KeyboardAvoidingView className="flex-1" enabled={keyboardAware} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <KeyboardAvoidingView className="flex-1" enabled={keyboardAware && Platform.OS === 'ios'} behavior="padding">
         {scroll ? <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">{content}</ScrollView> : content}
         {footer ? (
           <View className="w-full self-center px-4 pb-2 sm:px-6" style={{ maxWidth: widths[width] }}>{footer}</View>
