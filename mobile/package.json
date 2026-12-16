@@ -27,6 +27,7 @@
     "expo-router": "~57.0.32",
     "expo-screen-capture": "~57.0.4",
     "expo-secure-store": "~57.0.4",
+    "expo-splash-screen": "~57.0.12",
     "expo-status-bar": "~57.0.1",
     "expo-system-ui": "~57.0.4",
     "nativewind": "4.2.7",
